@@ -20,11 +20,9 @@ import (
 //	                                       carrying codec parameters
 //	avcMediaStreamOptionCallID:             upper-case UUID string
 //
-// The mediaBlob layout is not our work. pymobiledevice3 reverse engineered it
-// from -[AVCMediaStreamNegotiator createOffer], cross referenced against
-// iShareScreen, and documents it in remote/core_device/media_stream_offer.py.
-// This is a port of that schema, repeated here so a failing offer_test is
-// actionable without switching languages:
+// The mediaBlob layout was reverse engineered from -[AVCMediaStreamNegotiator
+// createOffer]; field numbers come from the __objc_methname table of
+// VCMediaNegotiationBlobVideoSettings:
 //
 //	MediaBlob {
 //	  1: int = 1, 2: int = 1
