@@ -39,11 +39,12 @@ const (
 	accessNetworkType     = int64(1)
 	transportProtocolType = int64(2)
 
-	// negotiationTimeoutSeconds is the timeout the device applies to its side of
-	// the negotiation. Keep it below the caller's own deadline (see
-	// hid.streamStartTimeout) so the device gives up first: if the host gave up
-	// first the device could still bring a stream up that the host never learned
-	// the session id of, and so could never stop.
+	// negotiationTimeoutSeconds is how long we ask the device to spend on its
+	// side of the negotiation. Chosen, not captured: a healthy negotiation takes
+	// about a second, and it has to stay below the caller's own deadline (see
+	// hid.streamStartTimeout) so the device gives up first. If the host gave up
+	// first the device could still bring a stream up whose session id we never
+	// learned, and so could never stop.
 	negotiationTimeoutSeconds = uint64(10)
 
 	// DefaultDisplayID is the main display.
