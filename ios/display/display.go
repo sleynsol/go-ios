@@ -1,16 +1,10 @@
-// Package display drives com.apple.coredevice.displayservice, the CoreDevice
-// service behind Xcode's device screen view. The service is reachable from iOS
-// 17 with a mounted Developer Disk Image, but only iOS 27 and later will start a
-// stream; 26.3 reports no supported media features and refuses with error 9021.
+// Package display drives com.apple.coredevice.displayservice, the service behind
+// Xcode's device screen view. It negotiates and starts RTP video streams.
 //
-// go-ios uses it for one purpose: a running stream authenticates the HID
-// surfaces, without which touch reports are discarded (see package hid for the
-// gate). The RTP payload is thrown away - see Receiver - so this package
-// implements stream negotiation and nothing about decoding video.
-//
-// Negotiation is expensive, and the device's mediastream daemon has been observed
-// to wedge until rebooted when streams are started and stopped in quick
-// succession, so hold one open rather than one per gesture. hid.Session does.
+// go-ios starts one for a side effect rather than the video: a running stream
+// authenticates the HID surfaces (see package hid). Receiver discards the RTP,
+// so nothing here decodes video. iOS 27+ only; earlier versions refuse with
+// CoreDevice error 9021.
 package display
 
 import (
@@ -166,14 +160,9 @@ func (s *Service) StartVideoStream(ctx context.Context, req VideoStreamRequest) 
 
 // StopMediaStream stops the streams this client has running.
 //
-// The request carries both the session id and stopAll. Verified against iOS 27:
-// omitting stopAll is rejected while decoding ("Expected to find key stopAll"),
-// and sending it as false is rejected as an invalid request - only true is
-// accepted. That is no loss of control here, since a client only ever holds the
-// one stream it started.
-//
-// The device sometimes tears the channel down while processing the stop, so a
-// closed connection means the stop was carried out rather than that it failed.
+// stopAll must be true: iOS 27 rejects the request without the key, and false as
+// invalid. A client only ever holds the one stream it started. The device often
+// tears the channel down mid-stop, so a closed connection means it worked.
 func (s *Service) StopMediaStream(ctx context.Context, clientSessionID uuid.UUID) error {
 	input := map[string]interface{}{
 		"avcMediaStreamOptionClientSessionID": map[string]interface{}{"uuid": clientSessionID},

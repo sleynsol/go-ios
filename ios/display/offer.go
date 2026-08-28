@@ -11,42 +11,10 @@ import (
 )
 
 // This file builds the negotiatorOffer that
-// com.apple.coredevice.action.mediastreamstart requires. The offer is a binary
-// plist with four keys:
-//
-//	avcMediaStreamOptionRemoteEndpointInfo: protobuf describing the host
-//	avcMediaStreamNegotiatorMode:           5 for video, 6 for audio
-//	avcMediaStreamNegotiatorMediaBlob:      zlib(level 9) compressed protobuf
-//	                                       carrying codec parameters
-//	avcMediaStreamOptionCallID:             upper-case UUID string
-//
-// The mediaBlob layout was reverse engineered from -[AVCMediaStreamNegotiator
-// createOffer]; field numbers come from the __objc_methname table of
-// VCMediaNegotiationBlobVideoSettings:
-//
-//	MediaBlob {
-//	  1: int = 1, 2: int = 1
-//	  5: VideoSettings
-//	  6: string  decoder identity
-//	  8: int = 0
-//	  9: BitrateTier[]  repeated
-//	  13: int  host timestamp (not validated by the daemon)
-//	  14: int = 2, 16: int = 0, 18: int = 1
-//	}
-//
-//	VideoSettings {
-//	  1: int  SSRC / session id, encoded as a 5-byte padded varint
-//	  2: int  allowRTCPFB
-//	  3: CodecBank[]  HEVC then AVC
-//	  7: int  ltrpEnabled
-//	  8: int = 63  pixel formats
-//	  10: int  fecEnabled (omitted when false)
-//	  12: int = 1  blackFrameOnClearScreen
-//	}
-//
-//	CodecBank { 1: payload type, 2: ResEntry[], 3: feature string, 4: int }
-//	ResEntry  { 1: int = 1, 2: pair index, 3: int = 50115, 4: int = 0 }
-//	BitrateTier { 1: tier kind, 2: bps, 3: buffer cap (optional) }
+// com.apple.coredevice.action.mediastreamstart requires: a binary plist of four
+// keys, one of which is a zlib(9) compressed protobuf of codec parameters. The
+// builders below name each field; the layout came from
+// -[AVCMediaStreamNegotiator createOffer].
 //
 // The daemon rejects any deviation with an opaque "Invalid Parameter", so
 // offer_test.go pins the encoder against a captured Xcode offer byte for byte.

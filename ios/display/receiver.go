@@ -9,15 +9,9 @@ import (
 	"github.com/danielpaulus/go-ios/ios/golog"
 )
 
-// ErrUserspaceTunnelUnsupported is returned when a media stream is requested on
-// a device reached through the userspace tunnel.
-//
-// Media streaming is the one place where the device connects back to the host:
-// it pushes RTP to an address the host nominates. The kernel tunnel assigns that
-// address to a real TUN/utun interface, so a normal UDP socket is reachable. The
-// userspace tunnel has no OS interface - only a localhost TCP proxy - so inbound
-// UDP cannot reach a host socket. Start the tunnel without --userspace to use
-// touch input.
+// ErrUserspaceTunnelUnsupported is returned when a stream is requested over the
+// userspace tunnel. The device pushes RTP back to the host, and the userspace
+// tunnel has no OS interface for inbound UDP to arrive on.
 var ErrUserspaceTunnelUnsupported = errors.New("media streams require a kernel tunnel: start the tunnel without --userspace")
 
 // receiverReadBuffer sizes the kernel receive buffer for the RTP socket at 1MB,
@@ -94,12 +88,9 @@ func (r *Receiver) Close() error {
 	return r.conn.Close()
 }
 
-// hostTunnelAddress finds the host's own address on the tunnel to this device.
-//
-// Dialing a UDP socket toward the device sends nothing but makes the OS pick the
-// route and bind a local address, which is the tunnel interface address the
-// device can reach us on. Reading it back avoids having to expose the tunnel's
-// client parameters through the ios.DeviceEntry API.
+// hostTunnelAddress returns the host's address on the tunnel. Dialing toward the
+// device sends nothing, but makes the OS bind the local tunnel address, which is
+// the one the device can reach us on.
 func hostTunnelAddress(device ios.DeviceEntry) (net.IP, error) {
 	if device.Address == "" {
 		return nil, fmt.Errorf("hostTunnelAddress: device has no tunnel address, start a tunnel first")
