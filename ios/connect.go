@@ -158,12 +158,31 @@ func ConnectToXpcServiceTunnelIface(device DeviceEntry, serviceName string) (*xp
 	if err != nil {
 		return nil, fmt.Errorf("ConnectToHttp2: failed to dial: %w", err)
 	}
+	// RemoteXPC services can accept TCP and then stop before sending their
+	// initial HTTP/2 SETTINGS frame when the device-side daemon is stale. Every
+	// caller previously blocked forever inside NewHttpConnection in that state.
+	// Bound the complete HTTP/2 + XPC handshake, then clear the deadline so the
+	// long-lived service connection is not interrupted after it opens.
+	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("ConnectToXpcServiceTunnelIface: failed to set handshake deadline: %w", err)
+	}
 
 	h, err := http.NewHttpConnection(conn)
 	if err != nil {
+		_ = conn.Close()
 		return nil, fmt.Errorf("ConnectToXpcServiceTunnelIface: failed to connect to http2: %w", err)
 	}
-	return CreateXpcConnection(h)
+	xpcConn, err := CreateXpcConnection(h)
+	if err != nil {
+		_ = h.Close()
+		return nil, err
+	}
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = xpcConn.Close()
+		return nil, fmt.Errorf("ConnectToXpcServiceTunnelIface: failed to clear handshake deadline: %w", err)
+	}
+	return xpcConn, nil
 }
 
 func ConnectToServiceTunnelIface(device DeviceEntry, serviceName string) (DeviceConnectionInterface, error) {
