@@ -56,6 +56,24 @@ func TestBuildAudioMediaBlobMatchesCapture(t *testing.T) {
 	require.Equal(t, captured, buildAudioMediaBlob(2934526132))
 }
 
+func TestH264OnlyOfferKeepsPT123AndOmitsHEVCPT100(t *testing.T) {
+	params := defaultVideoBlobParams(42)
+	params.h264Only = true
+	settings := videoSettings(params)
+	h264Bank := fieldBytes(3, codecBank(h264PayloadType, h264Features, 1, 4))
+	hevcBank := fieldBytes(3, codecBank(hevcPayloadType, hevcFeatures, 14, 2))
+	require.True(t, bytes.Contains(settings, h264Bank), "PT123 H.264 bank missing")
+	require.False(t, bytes.Contains(settings, hevcBank), "PT100 HEVC bank present in H.264-only offer")
+}
+
+func TestH264OnlyOfferEnablesRTCPFeedbackWhenRequested(t *testing.T) {
+	params := defaultVideoBlobParams(42)
+	params.h264Only = true
+	params.allowRTCPFB = true
+	settings := videoSettings(params)
+	require.True(t, bytes.Contains(settings, boolVarint(2, true)))
+}
+
 func TestVarintPadded(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -37,7 +37,7 @@ import (
 //	VideoSettings {
 //	  1: int  SSRC / session id, encoded as a 5-byte padded varint
 //	  2: int  allowRTCPFB
-//	  3: CodecBank[]  HEVC then AVC
+//	  3: CodecBank[]  H.264 then HEVC
 //	  7: int  ltrpEnabled
 //	  8: int = 63  pixel formats
 //	  10: int  fecEnabled (omitted when false)
@@ -65,13 +65,13 @@ const (
 	// appears unchanged across all captured offers.
 	resEntryCodecCapID = 50115
 
-	// hevcFeatures and avcFeatures declare per-bank capability flags. "FLS;" is
-	// the AVConference framing marker.
-	hevcFeatures = "FLS;SW:1;"
-	avcFeatures  = "FLS;VRAE:0;SW:1;"
+	// AVConference's own payload map is PT 123 = H.264 and PT 100 = HEVC.
+	// These feature strings and bank shapes preserve Xcode's captured offer.
+	h264Features = "FLS;SW:1;"
+	hevcFeatures = "FLS;VRAE:0;SW:1;"
 
-	hevcPayloadType = 123
-	avcPayloadType  = 100
+	h264PayloadType = 123
+	hevcPayloadType = 100
 
 	// capturedVideoTimestamp is the host clock value from the captured offer.
 	// The daemon does not appear to validate it, and keeping the captured value
@@ -137,6 +137,7 @@ var defaultAudioBitrateTiers = []bitrateTier{
 type videoBlobParams struct {
 	sessionID     uint32
 	allowRTCPFB   bool
+	h264Only      bool
 	ltrpEnabled   bool
 	fecEnabled    bool
 	tilesPerFrame uint64
@@ -231,8 +232,10 @@ func codecBank(payloadType uint64, features string, trailer uint64, resPairCount
 func videoSettings(p videoBlobParams) []byte {
 	out := append(tag(1, 0), varintPadded(uint64(p.sessionID), 5)...)
 	out = append(out, boolVarint(2, p.allowRTCPFB)...)
-	out = append(out, fieldBytes(3, codecBank(hevcPayloadType, hevcFeatures, 1, 4))...)
-	out = append(out, fieldBytes(3, codecBank(avcPayloadType, avcFeatures, 14, 2))...)
+	out = append(out, fieldBytes(3, codecBank(h264PayloadType, h264Features, 1, 4))...)
+	if !p.h264Only {
+		out = append(out, fieldBytes(3, codecBank(hevcPayloadType, hevcFeatures, 14, 2))...)
+	}
 	if p.tilesPerFrame != 1 {
 		out = append(out, fieldVarint(6, p.tilesPerFrame)...)
 	}
@@ -307,7 +310,14 @@ type negotiatorOffer struct {
 // callID identifies the call and sessionID the media session inside the blob;
 // both are generated per stream by the caller.
 func buildVideoNegotiatorOffer(callID uuid.UUID, sessionID uint32) ([]byte, error) {
-	blob, err := compressMediaBlob(buildVideoMediaBlob(defaultVideoBlobParams(sessionID)))
+	return buildVideoNegotiatorOfferH264(callID, sessionID, false, false)
+}
+
+func buildVideoNegotiatorOfferH264(callID uuid.UUID, sessionID uint32, h264Only, allowRTCPFB bool) ([]byte, error) {
+	params := defaultVideoBlobParams(sessionID)
+	params.h264Only = h264Only
+	params.allowRTCPFB = allowRTCPFB
+	blob, err := compressMediaBlob(buildVideoMediaBlob(params))
 	if err != nil {
 		return nil, err
 	}

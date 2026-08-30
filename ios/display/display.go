@@ -104,6 +104,10 @@ type VideoStreamRequest struct {
 	// ClientSessionID groups related media streams. Use the same non-nil UUID
 	// for Xcode-style audio + video pairing.
 	ClientSessionID uuid.UUID
+	// H264Only omits the HEVC/PT100 bank and keeps only AVC/PT123.
+	H264Only bool
+	// AllowRTCPFB enables upstream codec-control feedback such as FIR.
+	AllowRTCPFB bool
 }
 
 // StreamAnswer is the device's response to a stream start.
@@ -138,7 +142,7 @@ func (s *Service) StartVideoStream(ctx context.Context, req VideoStreamRequest) 
 	if clientSessionID == uuid.Nil {
 		clientSessionID = uuid.New()
 	}
-	offer, err := buildVideoNegotiatorOffer(uuid.New(), rand.Uint32())
+	offer, err := buildVideoNegotiatorOfferH264(uuid.New(), rand.Uint32(), req.H264Only, req.AllowRTCPFB)
 	if err != nil {
 		return StreamAnswer{}, err
 	}
