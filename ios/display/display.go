@@ -101,6 +101,9 @@ type VideoStreamRequest struct {
 	SenderIP string
 	// DisplayID selects the display; use DefaultDisplayID for the main one.
 	DisplayID int
+	// ClientSessionID groups related media streams. Use the same non-nil UUID
+	// for Xcode-style audio + video pairing.
+	ClientSessionID uuid.UUID
 }
 
 // StreamAnswer is the device's response to a stream start.
@@ -131,7 +134,10 @@ func (s *Service) StartVideoStream(ctx context.Context, req VideoStreamRequest) 
 		displayID = DefaultDisplayID
 	}
 
-	clientSessionID := uuid.New()
+	clientSessionID := req.ClientSessionID
+	if clientSessionID == uuid.Nil {
+		clientSessionID = uuid.New()
+	}
 	offer, err := buildVideoNegotiatorOffer(uuid.New(), rand.Uint32())
 	if err != nil {
 		return StreamAnswer{}, err
@@ -159,6 +165,56 @@ func (s *Service) StartVideoStream(ctx context.Context, req VideoStreamRequest) 
 	if err != nil {
 		// The id is returned even on failure: the device may have started the
 		// stream regardless (or be about to), and stopping it needs this id.
+		return StreamAnswer{ClientSessionID: clientSessionID}, err
+	}
+	return StreamAnswer{ClientSessionID: clientSessionID, Output: output}, nil
+}
+
+// AudioStreamRequest describes the host receiver for the device's system-audio
+// RTP stream. Pair it with video by passing the same ClientSessionID to both
+// requests; Xcode starts audio first using this topology.
+type AudioStreamRequest struct {
+	ReceiverIP      string
+	ReceiverPort    int
+	SenderIP        string
+	ClientSessionID uuid.UUID
+}
+
+// StartAudioStream negotiates an AAC-ELD system-audio RTP stream. A caller that
+// only needs Xcode-parity session liveness may drain the packets and discard
+// their payload, but must still send periodic RTCP Receiver Reports.
+func (s *Service) StartAudioStream(ctx context.Context, req AudioStreamRequest) (StreamAnswer, error) {
+	if req.ReceiverIP == "" || req.ReceiverPort == 0 {
+		return StreamAnswer{}, fmt.Errorf("StartAudioStream: receiver address is required")
+	}
+	if req.SenderIP == "" {
+		return StreamAnswer{}, fmt.Errorf("StartAudioStream: sender address is required")
+	}
+	clientSessionID := req.ClientSessionID
+	if clientSessionID == uuid.Nil {
+		clientSessionID = uuid.New()
+	}
+	offer, err := buildAudioNegotiatorOffer(uuid.New(), rand.Uint32())
+	if err != nil {
+		return StreamAnswer{}, err
+	}
+	input := map[string]interface{}{
+		"clientSupportedFeatures": clientSupportedFeatures,
+		"direction":               "output",
+		"negotiatorOffer":         offer,
+		"options": map[string]interface{}{
+			"AVCMediaStreamNegotiatorAccessNetworkType":     map[string]interface{}{"int": accessNetworkType},
+			"AVCMediaStreamNegotiatorTransportProtocolType": map[string]interface{}{"int": transportProtocolType},
+			"avcMediaStreamOptionClientSessionID":           map[string]interface{}{"uuid": clientSessionID},
+		},
+		"receiverIP":   req.ReceiverIP,
+		"receiverPort": uint64(req.ReceiverPort),
+		"senderIP":     req.SenderIP,
+		"timeout":      negotiationTimeoutSeconds,
+		"type":         "audio",
+	}
+	output, err := s.invoke(ctx, featureStartMediaStream, actionMediaStreamStart, input)
+	if err != nil {
 		return StreamAnswer{ClientSessionID: clientSessionID}, err
 	}
 	return StreamAnswer{ClientSessionID: clientSessionID, Output: output}, nil

@@ -49,6 +49,13 @@ func TestBuildVideoMediaBlobMatchesCapture(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(captured), hex.EncodeToString(built))
 }
 
+func TestBuildAudioMediaBlobMatchesCapture(t *testing.T) {
+	const capturedAudioMediaBlobHex = "080110011a1208b4a1a5f70a1000180020ffbc0128003000320d56696365726f7920312e372e3040004a0908ea1f1000188080014a05080110ab024a0b080010808ece1c188080104a05080410e4324a0b08001080dac409188080064a0b08001080c2d72f188080404a0a08001080b489131880604a0b080010809bee02188080084a0508101084204a0b080010c0d1e12318808020688080d2b28ebbdfe9ed017002800100900101"
+	captured, err := hex.DecodeString(capturedAudioMediaBlobHex)
+	require.NoError(t, err)
+	require.Equal(t, captured, buildAudioMediaBlob(2934526132))
+}
+
 func TestVarintPadded(t *testing.T) {
 	tests := []struct {
 		name  string

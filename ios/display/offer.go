@@ -56,6 +56,7 @@ const (
 	// stream. Audio (6) is not implemented: go-ios only needs a video stream to
 	// hold dtuhidd's touch auth gate open.
 	negotiatorModeVideo = 5
+	negotiatorModeAudio = 6
 
 	// defaultDecoderName is matched by the device to pick a compatible decoder.
 	defaultDecoderName = "Viceroy 1.7.0"
@@ -76,6 +77,7 @@ const (
 	// The daemon does not appear to validate it, and keeping the captured value
 	// lets offer_test.go assert byte equality.
 	capturedVideoTimestamp = uint64(17137042128614416384)
+	capturedAudioTimestamp = uint64(17137179377605574656)
 )
 
 // hostIdentity describes the host to the device. The device may pick encoder
@@ -114,6 +116,19 @@ var defaultVideoBitrateTiers = []bitrateTier{
 	{kind: 0, bps: 100_000_000, bufferCap: 1048576, hasBuffer: true},
 	{kind: 0, bps: 60_000_000, bufferCap: 262144, hasBuffer: true},
 	{kind: 1, bps: 299},
+}
+
+var defaultAudioBitrateTiers = []bitrateTier{
+	{kind: 4074, bps: 0, bufferCap: 16384, hasBuffer: true},
+	{kind: 1, bps: 299},
+	{kind: 0, bps: 60_000_000, bufferCap: 262144, hasBuffer: true},
+	{kind: 4, bps: 6500},
+	{kind: 0, bps: 20_000_000, bufferCap: 98304, hasBuffer: true},
+	{kind: 0, bps: 100_000_000, bufferCap: 1048576, hasBuffer: true},
+	{kind: 0, bps: 40_000_000, bufferCap: 12288, hasBuffer: true},
+	{kind: 0, bps: 6_000_000, bufferCap: 131072, hasBuffer: true},
+	{kind: 16, bps: 4100},
+	{kind: 0, bps: 75_000_000, bufferCap: 524288, hasBuffer: true},
 }
 
 // videoBlobParams are the tunable flags of the video media blob. The zero value
@@ -231,12 +246,29 @@ func videoSettings(p videoBlobParams) []byte {
 
 // buildVideoMediaBlob assembles the uncompressed video media blob protobuf.
 func buildVideoMediaBlob(p videoBlobParams) []byte {
+	return buildMediaBlob(5, videoSettings(p), p.timestamp, defaultVideoBitrateTiers)
+}
+
+func audioSettings(sessionID uint32) []byte {
+	out := append(tag(1, 0), varintPadded(uint64(sessionID), 5)...)
+	out = append(out, fieldVarint(2, 0)...)
+	out = append(out, fieldVarint(3, 0)...)
+	out = append(out, fieldVarint(4, 24191)...)
+	out = append(out, fieldVarint(5, 0)...)
+	return append(out, fieldVarint(6, 0)...)
+}
+
+func buildAudioMediaBlob(sessionID uint32) []byte {
+	return buildMediaBlob(3, audioSettings(sessionID), capturedAudioTimestamp, defaultAudioBitrateTiers)
+}
+
+func buildMediaBlob(settingsField uint64, settings []byte, timestamp uint64, tiers []bitrateTier) []byte {
 	out := fieldVarint(1, 1)
 	out = append(out, fieldVarint(2, 1)...)
-	out = append(out, fieldBytes(5, videoSettings(p))...)
+	out = append(out, fieldBytes(settingsField, settings)...)
 	out = append(out, fieldString(6, defaultDecoderName)...)
 	out = append(out, fieldVarint(8, 0)...)
-	for _, t := range defaultVideoBitrateTiers {
+	for _, t := range tiers {
 		body := fieldVarint(1, t.kind)
 		body = append(body, fieldVarint(2, t.bps)...)
 		if t.hasBuffer {
@@ -244,7 +276,7 @@ func buildVideoMediaBlob(p videoBlobParams) []byte {
 		}
 		out = append(out, fieldBytes(9, body)...)
 	}
-	out = append(out, fieldVarint(13, p.timestamp)...)
+	out = append(out, fieldVarint(13, timestamp)...)
 	out = append(out, fieldVarint(14, 2)...)
 	out = append(out, fieldVarint(16, 0)...)
 	return append(out, fieldVarint(18, 1)...)
@@ -288,6 +320,24 @@ func buildVideoNegotiatorOffer(callID uuid.UUID, sessionID uint32) ([]byte, erro
 	data, err := plist.Marshal(offer, plist.BinaryFormat)
 	if err != nil {
 		return nil, fmt.Errorf("buildVideoNegotiatorOffer: failed to marshal offer plist: %w", err)
+	}
+	return data, nil
+}
+
+func buildAudioNegotiatorOffer(callID uuid.UUID, sessionID uint32) ([]byte, error) {
+	blob, err := compressMediaBlob(buildAudioMediaBlob(sessionID))
+	if err != nil {
+		return nil, err
+	}
+	offer := negotiatorOffer{
+		RemoteEndpointInfo: buildRemoteEndpointInfo(),
+		NegotiatorMode:     negotiatorModeAudio,
+		MediaBlob:          blob,
+		CallID:             strings.ToUpper(callID.String()),
+	}
+	data, err := plist.Marshal(offer, plist.BinaryFormat)
+	if err != nil {
+		return nil, fmt.Errorf("buildAudioNegotiatorOffer: failed to marshal offer plist: %w", err)
 	}
 	return data, nil
 }
